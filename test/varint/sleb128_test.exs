@@ -83,8 +83,23 @@ defmodule Varint.SLEB128Test do
     assert Varint.SLEB128.decode(<<0x9B, 0xF1, 0x59, 0>>) == {-624_485, <<0>>}
   end
 
+  test "Large integers preserve their encoding and trailing bytes" do
+    value = (1 <<< 1024) + (1 <<< 513) + 300
+    rest = :binary.copy(<<0xFF, 0x01>>, 64)
+
+    for integer <- [value, -value] do
+      encoded = SLEB128Simple.encode(integer)
+
+      assert Varint.SLEB128.encode(integer) == encoded
+      assert Varint.SLEB128.decode(encoded <> rest) == {integer, rest}
+    end
+
+    assert Varint.SLEB128.decode(:binary.copy(<<0xFF>>, 16) <> <<0x7F>> <> rest) == {-1, rest}
+  end
+
   test "Decode raises an error for non-SLEB128 encoded data" do
     assert_raise ArgumentError, fn -> Varint.SLEB128.decode(<<255>>) end
     assert_raise ArgumentError, fn -> Varint.SLEB128.decode(<<128>>) end
+    assert_raise ArgumentError, fn -> Varint.SLEB128.decode(:binary.copy(<<128>>, 17)) end
   end
 end

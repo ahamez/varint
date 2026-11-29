@@ -63,7 +63,24 @@ defmodule Varint.SLEB128 do
         (v >>> 21 &&& 0x7F) ||| 0x80, (v >>> 28 &&& 0x7F) ||| 0x80, (v >>> 35 &&& 0x7F) ||| 0x80,
         (v >>> 42 &&& 0x7F) ||| 0x80, v >>> 49 &&& 0x7F>>
 
-  def encode(v) when is_integer(v), do: do_encode(v, [])
+  # Extract the payload groups together to avoid repeatedly shifting a large integer.
+  def encode(v) when is_integer(v) and v >= -(1 <<< 62) and v < 1 <<< 62 do
+    <<byte8::7, byte7::7, byte6::7, byte5::7, byte4::7, byte3::7, byte2::7, byte1::7, byte0::7>> =
+      <<v::63>>
+
+    <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
+      byte5::7, 1::1, byte6::7, 1::1, byte7::7, 0::1, byte8::7>>
+  end
+
+  def encode(v) when is_integer(v) and v >= -(1 <<< 69) and v < 1 <<< 69 do
+    <<byte9::7, byte8::7, byte7::7, byte6::7, byte5::7, byte4::7, byte3::7, byte2::7, byte1::7,
+      byte0::7>> = <<v::70>>
+
+    <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
+      byte5::7, 1::1, byte6::7, 1::1, byte7::7, 1::1, byte8::7, 0::1, byte9::7>>
+  end
+
+  def encode(v) when is_integer(v), do: encode_chunks(v, <<>>)
 
   @doc """
     Decodes SLEB128 encoded bytes to a signed integer.
@@ -89,42 +106,121 @@ defmodule Varint.SLEB128 do
       ** (ArgumentError) not a valid SLEB128 encoded integer
   """
   @spec decode(binary) :: {integer, binary}
-  def decode(b), do: do_decode(0, 0, b)
+  def decode(<<0::1, byte0::signed-7, rest::binary>>), do: {byte0, rest}
+
+  def decode(<<1::1, byte0::7, 0::1, byte1::signed-7, rest::binary>>),
+    do: {byte0 ||| byte1 <<< 7, rest}
+
+  def decode(<<1::1, byte0::7, 1::1, byte1::7, 0::1, byte2::signed-7, rest::binary>>),
+    do: {byte0 ||| byte1 <<< 7 ||| byte2 <<< 14, rest}
+
+  def decode(
+        <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 0::1, byte3::signed-7, rest::binary>>
+      ),
+      do: {byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21, rest}
+
+  def decode(
+        <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 0::1, byte4::signed-7,
+          rest::binary>>
+      ),
+      do: {byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21 ||| byte4 <<< 28, rest}
+
+  def decode(
+        <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 0::1,
+          byte5::signed-7, rest::binary>>
+      ),
+      do:
+        {byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21 ||| byte4 <<< 28 ||| byte5 <<< 35,
+         rest}
+
+  def decode(
+        <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
+          byte5::7, 0::1, byte6::signed-7, rest::binary>>
+      ),
+      do:
+        {byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21 ||| byte4 <<< 28 ||| byte5 <<< 35 |||
+           byte6 <<< 42, rest}
+
+  def decode(
+        <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
+          byte5::7, 1::1, byte6::7, 0::1, byte7::signed-7, rest::binary>>
+      ),
+      do:
+        {byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21 ||| byte4 <<< 28 ||| byte5 <<< 35 |||
+           byte6 <<< 42 ||| byte7 <<< 49, rest}
+
+  # Reassemble the high-width results with a single integer extraction.
+  def decode(
+        <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
+          byte5::7, 1::1, byte6::7, 1::1, byte7::7, 0::1, byte8::7, rest::binary>>
+      ) do
+    <<value::signed-63>> =
+      <<byte8::7, byte7::7, byte6::7, byte5::7, byte4::7, byte3::7, byte2::7, byte1::7, byte0::7>>
+
+    {value, rest}
+  end
+
+  def decode(
+        <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
+          byte5::7, 1::1, byte6::7, 1::1, byte7::7, 1::1, byte8::7, 0::1, byte9::7, rest::binary>>
+      ) do
+    <<value::signed-70>> =
+      <<byte9::7, byte8::7, byte7::7, byte6::7, byte5::7, byte4::7, byte3::7, byte2::7, byte1::7,
+        byte0::7>>
+
+    {value, rest}
+  end
+
+  def decode(
+        <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
+          byte5::7, 1::1, byte6::7, 1::1, byte7::7, rest::binary>>
+      ),
+      do:
+        decode_chunks(
+          rest,
+          byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21 ||| byte4 <<< 28 |||
+            byte5 <<< 35 ||| byte6 <<< 42 ||| byte7 <<< 49,
+          56
+        )
+
+  def decode(_), do: raise(ArgumentError, "not a valid SLEB128 encoded integer")
 
   # -- Private
 
-  @spec do_encode(integer, iodata) :: binary
-  defp do_encode(v, acc) do
-    byte = v &&& 0x7F
-    next = v >>> 7
-    sign_set = (byte &&& 0x40) != 0
-    done = (next == 0 and not sign_set) or (next == -1 and sign_set)
-    byte = if done, do: byte, else: byte ||| 0x80
-    acc = [acc, <<byte>>]
+  @spec encode_chunks(integer, binary) :: binary
+  defp encode_chunks(v, acc) when v >= -(1 <<< 55) and v < 1 <<< 55,
+    do: <<acc::binary, encode(v)::binary>>
 
-    if done do
-      IO.iodata_to_binary(acc)
-    else
-      do_encode(next, acc)
-    end
+  defp encode_chunks(v, acc) do
+    next = v >>> 56
+    <<byte7::7, byte6::7, byte5::7, byte4::7, byte3::7, byte2::7, byte1::7, byte0::7>> = <<v::56>>
+
+    encode_chunks(
+      next,
+      <<acc::binary, 1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1,
+        byte4::7, 1::1, byte5::7, 1::1, byte6::7, 1::1, byte7::7>>
+    )
   end
 
-  @spec do_decode(integer, non_neg_integer, binary) :: {integer, binary}
-  defp do_decode(result, shift, <<0::1, byte::7, rest::binary>>) do
-    result = result ||| byte <<< shift
+  @spec decode_chunks(binary, non_neg_integer, non_neg_integer) :: {integer, binary}
+  defp decode_chunks(
+         <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
+           byte5::7, 1::1, byte6::7, 1::1, byte7::7, rest::binary>>,
+         value,
+         shift
+       ) do
+    chunk =
+      byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21 ||| byte4 <<< 28 ||| byte5 <<< 35 |||
+        byte6 <<< 42 ||| byte7 <<< 49
 
-    if (byte &&& 0x40) == 0 do
-      {result, rest}
-    else
-      {result ||| -1 <<< (shift + 7), rest}
-    end
+    decode_chunks(rest, value ||| chunk <<< shift, shift + 56)
   end
 
-  defp do_decode(result, shift, <<1::1, byte::7, rest::binary>>) do
-    do_decode(result ||| byte <<< shift, shift + 7, rest)
-  end
+  defp decode_chunks(<<0::1, byte::signed-7, rest::binary>>, value, shift),
+    do: {value ||| byte <<< shift, rest}
 
-  defp do_decode(_result, _shift, _bin) do
-    raise ArgumentError, "not a valid SLEB128 encoded integer"
-  end
+  defp decode_chunks(<<1::1, byte::7, rest::binary>>, value, shift),
+    do: decode_chunks(rest, value ||| byte <<< shift, shift + 7)
+
+  defp decode_chunks(_, _, _), do: raise(ArgumentError, "not a valid SLEB128 encoded integer")
 end

@@ -81,8 +81,19 @@ defmodule Varint.LEB128Test do
              <<0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x1>>
   end
 
+  test "Large integers preserve their encoding and trailing bytes" do
+    value = (1 <<< 1024) + (1 <<< 513) + 300
+    encoded = VarintSimple.encode(value)
+    rest = :binary.copy(<<0xFF, 0x01>>, 64)
+
+    assert Varint.LEB128.encode(value) == encoded
+    assert Varint.LEB128.decode(encoded <> rest) == {value, rest}
+    assert Varint.LEB128.decode(:binary.copy(<<0x80>>, 16) <> <<0>> <> rest) == {0, rest}
+  end
+
   test "Decode raises an error for non-LEB128 encoded data" do
     assert_raise ArgumentError, fn -> Varint.LEB128.decode(<<255>>) end
     assert_raise ArgumentError, fn -> Varint.LEB128.decode(<<128>>) end
+    assert_raise ArgumentError, fn -> Varint.LEB128.decode(:binary.copy(<<128>>, 17)) end
   end
 end

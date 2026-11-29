@@ -70,6 +70,17 @@ iex> Varint.Zigzag.decode(4)
 
 You'll find detailed instructions at [hexdocs.pm](https://hexdocs.pm/varint/api-reference.html).
 
+## Benchmarks
+
+Run the Benchee suite from the repository root with `MIX_ENV=bench`.
+
+```sh
+MIX_ENV=bench mix deps.get
+MIX_ENV=bench mix run bench/varint.exs 076af45
+```
+
+Pass a Git revision to compare against it in the same VM, or omit the revision to benchmark the current code alone. Each measurement covers a batch of 256 deterministic inputs. The suite covers signed and unsigned values of several encoded widths, with a trailing binary on decode inputs.
+
 ## License
 
 Copyright (c) 2016 Alexandre Hamez

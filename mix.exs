@@ -27,6 +27,7 @@ defmodule Varint.Mixfile do
 
   defp deps do
     [
+      {:benchee, "~> 1.5", only: :bench, runtime: false},
       {:castore, "~> 1.0", only: :test, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
