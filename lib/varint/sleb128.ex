@@ -128,10 +128,12 @@ defmodule Varint.SLEB128 do
   def decode(
         <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 0::1,
           byte5::signed-7, rest::binary>>
-      ),
-      do:
-        {byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21 ||| byte4 <<< 28 ||| byte5 <<< 35,
-         rest}
+      ) do
+    value =
+      byte0 ||| byte1 <<< 7 ||| byte2 <<< 14 ||| byte3 <<< 21 ||| byte4 <<< 28 ||| byte5 <<< 35
+
+    {value, rest}
+  end
 
   def decode(
         <<1::1, byte0::7, 1::1, byte1::7, 1::1, byte2::7, 1::1, byte3::7, 1::1, byte4::7, 1::1,
