@@ -47,6 +47,7 @@ iex> Varint.SLEB128.decode(<<155, 241, 89>>)
 ### Batch decoding
 
 Use `decode_batch/1` to decode a binary of consecutive varints into a list in wire order. Both codecs return `[]` for an empty binary and raise `ArgumentError` for non-binary input or an incomplete trailing value.
+It's faster than repeatedly calling `decode/1`.
 
 ```elixir
 iex> Varint.LEB128.decode_batch(<<1, 172, 2, 0>>)
