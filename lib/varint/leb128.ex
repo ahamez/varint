@@ -182,6 +182,40 @@ defmodule Varint.LEB128 do
 
   def decode(_), do: raise(ArgumentError, "not a valid LEB128 encoded integer")
 
+  @doc """
+  Decodes a binary of consecutive unsigned LEB128 integers into a list in input order.
+
+  Returns `[]` for an empty binary. Raises `ArgumentError` for non-binary input or
+  an incomplete trailing integer.
+
+      iex> Varint.LEB128.decode_batch(<<1, 172, 2, 0>>)
+      [1, 300, 0]
+
+      iex> Varint.LEB128.decode_batch(<<>>)
+      []
+  """
+  @spec decode_batch(binary) :: [non_neg_integer]
+  def decode_batch(<<>>), do: []
+
+  def decode_batch(
+        <<0::1, first::7, 0::1, second::7, 0::1, third::7, 0::1, fourth::7, rest::binary>>
+      ),
+      do: [first, second, third, fourth | decode_batch(rest)]
+
+  def decode_batch(<<0::1, byte::7, rest::binary>>),
+    do: [byte | decode_batch(rest)]
+
+  def decode_batch(<<1::1, low::7, 0::1, high::7, rest::binary>>),
+    do: [low ||| high <<< 7 | decode_batch(rest)]
+
+  def decode_batch(<<1::1, low::7, 1::1, middle::7, 0::1, high::7, rest::binary>>),
+    do: [low ||| middle <<< 7 ||| high <<< 14 | decode_batch(rest)]
+
+  def decode_batch(input) do
+    {value, rest} = decode(input)
+    [value | decode_batch(rest)]
+  end
+
   # -- Private
 
   @spec encode_chunks(non_neg_integer, binary) :: binary

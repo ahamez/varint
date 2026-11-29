@@ -44,6 +44,18 @@ iex> Varint.SLEB128.decode(<<155, 241, 89>>)
 {-624485, <<>>}
 ```
 
+### Batch decoding
+
+Use `decode_batch/1` to decode a binary of consecutive varints into a list in wire order. Both codecs return `[]` for an empty binary and raise `ArgumentError` for non-binary input or an incomplete trailing value.
+
+```elixir
+iex> Varint.LEB128.decode_batch(<<1, 172, 2, 0>>)
+[1, 300, 0]
+
+iex> Varint.SLEB128.decode_batch(<<127, 191, 127, 1>>)
+[-1, -65, 1]
+```
+
 ### Zigzag
 
 As LEB128 works with unsigned integers, you can use the Zigzag module to process signed integers.
@@ -80,6 +92,12 @@ MIX_ENV=bench mix run bench/varint.exs 076af45
 ```
 
 Pass a Git revision to compare against it in the same VM, or omit the revision to benchmark the current code alone. Each measurement covers a batch of 256 deterministic inputs. The suite covers signed and unsigned values of several encoded widths, with a trailing binary on decode inputs.
+
+### Batch decoding comparison
+
+Run the batch benchmark with `MIX_ENV=bench mix run bench/batch.exs`.
+
+Each iteration compares `decode_batch/1` with a loop over `decode/1` on the same 16 prebuilt buffers. Both codecs are measured on 16, 64, 256, and 1,024 values per buffer. The benchmark uses one-byte values and a mix that samples one-, two-, and three-byte values with an 80/15/5 probability split.
 
 ## License
 

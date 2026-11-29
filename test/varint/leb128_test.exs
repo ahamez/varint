@@ -96,4 +96,23 @@ defmodule Varint.LEB128Test do
     assert_raise ArgumentError, fn -> Varint.LEB128.decode(<<128>>) end
     assert_raise ArgumentError, fn -> Varint.LEB128.decode(:binary.copy(<<128>>, 17)) end
   end
+
+  test "Batch decoding preserves order across widths and accepts padded encodings" do
+    values = [0, 1, 2, 127, 128, 16_384, 1 <<< 1024]
+    encoded = IO.iodata_to_binary(Enum.map(values, &VarintSimple.encode/1))
+    padded_zero = :binary.copy(<<0x80>>, 16) <> <<0>>
+    batch = encoded <> padded_zero <> <<5>>
+    <<_::1, unaligned::binary>> = <<1::1, batch::binary>>
+
+    assert Varint.LEB128.decode_batch(batch) == values ++ [0, 5]
+    assert Varint.LEB128.decode_batch(unaligned) == values ++ [0, 5]
+  end
+
+  test "Batch decoding raises for truncated or non-binary input" do
+    for input <- [<<128>>, <<1, 2, 3, 4, 128>>, <<1, 0::1>>, :invalid] do
+      assert_raise ArgumentError, "not a valid LEB128 encoded integer", fn ->
+        Varint.LEB128.decode_batch(input)
+      end
+    end
+  end
 end

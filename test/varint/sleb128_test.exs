@@ -102,4 +102,23 @@ defmodule Varint.SLEB128Test do
     assert_raise ArgumentError, fn -> Varint.SLEB128.decode(<<128>>) end
     assert_raise ArgumentError, fn -> Varint.SLEB128.decode(:binary.copy(<<128>>, 17)) end
   end
+
+  test "Batch decoding preserves order across widths and accepts padded encodings" do
+    values = [-64, 63, -1, 0, -65, -8193, -(1 <<< 1024), 1 <<< 1024]
+    encoded = IO.iodata_to_binary(Enum.map(values, &SLEB128Simple.encode/1))
+    padded_negative_one = :binary.copy(<<0xFF>>, 16) <> <<0x7F>>
+    batch = encoded <> padded_negative_one <> <<5>>
+    <<_::1, unaligned::binary>> = <<1::1, batch::binary>>
+
+    assert Varint.SLEB128.decode_batch(batch) == values ++ [-1, 5]
+    assert Varint.SLEB128.decode_batch(unaligned) == values ++ [-1, 5]
+  end
+
+  test "Batch decoding raises for truncated or non-binary input" do
+    for input <- [<<128>>, <<1, 2, 3, 4, 128>>, <<1, 0::1>>, :invalid] do
+      assert_raise ArgumentError, "not a valid SLEB128 encoded integer", fn ->
+        Varint.SLEB128.decode_batch(input)
+      end
+    end
+  end
 end

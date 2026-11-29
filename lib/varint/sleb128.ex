@@ -187,6 +187,41 @@ defmodule Varint.SLEB128 do
 
   def decode(_), do: raise(ArgumentError, "not a valid SLEB128 encoded integer")
 
+  @doc """
+  Decodes a binary of consecutive signed SLEB128 integers into a list in input order.
+
+  Returns `[]` for an empty binary. Raises `ArgumentError` for non-binary input or
+  an incomplete trailing integer.
+
+      iex> Varint.SLEB128.decode_batch(<<127, 191, 127, 1>>)
+      [-1, -65, 1]
+
+      iex> Varint.SLEB128.decode_batch(<<>>)
+      []
+  """
+  @spec decode_batch(binary) :: [integer]
+  def decode_batch(<<>>), do: []
+
+  def decode_batch(
+        <<0::1, first::signed-7, 0::1, second::signed-7, 0::1, third::signed-7, 0::1,
+          fourth::signed-7, rest::binary>>
+      ),
+      do: [first, second, third, fourth | decode_batch(rest)]
+
+  def decode_batch(<<0::1, byte::signed-7, rest::binary>>),
+    do: [byte | decode_batch(rest)]
+
+  def decode_batch(<<1::1, low::7, 0::1, high::signed-7, rest::binary>>),
+    do: [low ||| high <<< 7 | decode_batch(rest)]
+
+  def decode_batch(<<1::1, low::7, 1::1, middle::7, 0::1, high::signed-7, rest::binary>>),
+    do: [low ||| middle <<< 7 ||| high <<< 14 | decode_batch(rest)]
+
+  def decode_batch(input) do
+    {value, rest} = decode(input)
+    [value | decode_batch(rest)]
+  end
+
   # -- Private
 
   @spec encode_chunks(integer, binary) :: binary
